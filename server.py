@@ -24,6 +24,7 @@ import paho.mqtt.client as mqtt
 from dotenv import load_dotenv
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from typing_extensions import NotRequired, TypedDict
 
@@ -449,7 +450,34 @@ async def scan_topics(topic_filter: str = "#", duration_seconds: int = 10) -> Sc
             "complete": not seen_more}
 
 
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def bind_settings(host: str) -> dict:
+    """mcp.run's host and transport_security for MQTT_MCP_BIND_HOST (mqtt-mcp#9).
+
+    Loopback (the default) keeps mcp's own guard: only localhost Host headers.
+    Another address serves another machine, such as the site's web-app machine
+    when this server runs beside MES. Binding it turns mcp's guard off, so it is
+    set again here, allowing that address and loopback as the Host. A wildcard
+    (0.0.0.0, ::) is refused: no Host could then be pinned. This server has no
+    auth of its own: limit who may connect with the firewall.
+    """
+    host = (host or "").strip() or "127.0.0.1"
+    if host in ("0.0.0.0", "::", "*"):
+        raise SystemExit(f"MQTT_MCP_BIND_HOST={host!r}: bind this machine's own address, not a wildcard")
+    if host in _LOOPBACK:
+        return {"host": host}
+    shown = f"[{host}]" if ":" in host else host
+    hosts = [f"{shown}:*", "127.0.0.1:*", "localhost:*", "[::1]:*"]
+    return {"host": host, "transport_security": TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=hosts,
+        allowed_origins=[f"http://{h}" for h in hosts],
+    )}
+
+
 if __name__ == "__main__":
     _feed = Feed(MQTT_BROKER_URL, MQTT_BROKER_PORT, MQTT_TOPIC_ROOT)
     _feed.start()
-    mcp.run("sse", port=int(os.getenv("FASTMCP_PORT", "8001")))
+    mcp.run("sse", port=int(os.getenv("FASTMCP_PORT", "8001")), **bind_settings(os.getenv("MQTT_MCP_BIND_HOST", "")))

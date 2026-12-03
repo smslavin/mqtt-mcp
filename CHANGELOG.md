@@ -4,6 +4,8 @@ Each release is a git tag, `vX.Y.Z`. Issue numbers refer to this repo unless the
 
 ## Unreleased
 
+- **Serves a site on another machine** (#9). `MQTT_MCP_BIND_HOST` (default `127.0.0.1`) sets the address the server listens on, and `install_service.ps1 -BindHost <address>` sets it on the service. With an address other than loopback, only requests whose `Host` is that address or loopback get through (others get `421`), and the installer prints a firewall rule to add. A wildcard such as `0.0.0.0` is refused.
+- **Services are named `AVEVA Agent Recon …`**, not `AVEVA Demo …`. Both scripts take `-ServicePrefix`; remove an older install with `.\uninstall_service.ps1 -ServicePrefix AVEVA Demo` before installing. Re-installing under the new name doesn't find the old service's port, so pass `-Port` (8003 on the Skytap VM).
 - **`uninstall_service.ps1` removes the service** (found upgrading the Skytap VM). It passed the name unquoted, so nssm got `AVEVA`, removed nothing, and the script still said "AVEVA Demo MqttMCP removed." It now passes the name as one argument and fails with nssm's exit code if the service is still there.
 
 ## 0.2.0

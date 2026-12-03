@@ -1,5 +1,6 @@
 #Requires -RunAsAdministrator
-$name = "AVEVA Demo MqttMCP"   # one argument: unquoted, nssm got "AVEVA" and removed nothing
+param([string]$ServicePrefix = "AVEVA Agent Recon")
+$name = "$ServicePrefix MqttMCP"   # one argument: unquoted, nssm got "AVEVA" and removed nothing
 $svc = Get-Service -Name $name -ErrorAction SilentlyContinue
 if (-not $svc) { Write-Host "$name not installed."; exit 0 }
 if ($svc.Status -eq "Running") { nssm stop $name confirm }

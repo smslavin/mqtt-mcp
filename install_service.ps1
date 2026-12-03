@@ -4,7 +4,7 @@
     Install the MqttMCP server as a Windows service via NSSM.
 
 .DESCRIPTION
-    Installs one service: AVEVA Demo MqttMCP (port 8001 by default).
+    Installs one service: "<ServicePrefix> MqttMCP" (port 8001 by default).
     NSSM must be on PATH (https://nssm.cc/download). Run as Administrator.
 
     graccess-mcp's install_services.ps1 installs this service too, with its
@@ -15,13 +15,26 @@
 .PARAMETER Port
     Port to listen on. Default: the existing service's port, else 8001.
 
+.PARAMETER BindHost
+    Address to listen on. Default: the existing service's, else 127.0.0.1
+    (this machine only). Give this machine's own address when the site's
+    web-app machine connects from elsewhere (mqtt-mcp#9); a wildcard such as
+    0.0.0.0 is refused. The server has no auth of its own, so the script
+    prints a firewall rule limiting who may connect: add it.
+
+.PARAMETER ServicePrefix
+    The service name's prefix. Default: "AVEVA Agent Recon".
+
 .EXAMPLE
     # Edit the Configuration block below, then:
     .\install_service.ps1
     .\install_service.ps1 -Port 8003
+    .\install_service.ps1 -BindHost <MES_IP>
 #>
 param(
-    [ValidateRange(0, 65535)][int]$Port = 0
+    [ValidateRange(0, 65535)][int]$Port = 0,
+    [string]$BindHost = "",
+    [string]$ServicePrefix = "AVEVA Agent Recon"
 )
 
 Set-StrictMode -Version Latest
@@ -46,22 +59,35 @@ if (-not (Get-Command nssm -ErrorAction SilentlyContinue)) {
 $LogDir = Join-Path $Root "logs"
 New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 
-$svcName = "AVEVA Demo MqttMCP"
+$svcName = "$ServicePrefix MqttMCP"
 $exe     = Join-Path $Root ".venv-mqtt\Scripts\python.exe"
 
 $existing = Get-Service -Name $svcName -ErrorAction SilentlyContinue
 
-# Keep an existing service's port unless -Port says otherwise (smslavin/mcp-servers#7).
+# Keep an existing service's port and bind address unless the parameters say
+# otherwise (smslavin/mcp-servers#7).
+$params = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
+$current = @((Get-ItemProperty -Path $params -Name AppEnvironmentExtra -ErrorAction SilentlyContinue).AppEnvironmentExtra)
 if ($Port -eq 0) {
     $Port = 8001
-    $params = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
-    $current = (Get-ItemProperty -Path $params -Name AppEnvironmentExtra -ErrorAction SilentlyContinue).AppEnvironmentExtra
-    $line = @($current) | Where-Object { $_ -match '^FASTMCP_PORT=(\d+)$' } | Select-Object -First 1
+    $line = $current | Where-Object { $_ -match '^FASTMCP_PORT=(\d+)$' } | Select-Object -First 1
     if ($line -and $line -match '^FASTMCP_PORT=(\d+)$') {
         $Port = [int]$Matches[1]
         Write-Host "Keeping the existing service's port, $Port."
     }
 }
+if (-not $BindHost) {
+    $BindHost = "127.0.0.1"
+    $line = $current | Where-Object { $_ -match '^MQTT_MCP_BIND_HOST=(.+)$' } | Select-Object -First 1
+    if ($line -and $line -match '^MQTT_MCP_BIND_HOST=(.+)$') {
+        $BindHost = $Matches[1]
+        Write-Host "Keeping the existing service's bind address, $BindHost."
+    }
+}
+if ($BindHost -in @("0.0.0.0", "::", "*")) {
+    Write-Error "-BindHost ${BindHost}: give this machine's own address, not a wildcard."
+}
+$Loopback = $BindHost -in @("127.0.0.1", "localhost", "::1")
 
 # Whether a process is the service's: NSSM runs the venv's python.exe, a
 # launcher that starts the base interpreter, so walk up a few parents.
@@ -97,7 +123,7 @@ nssm install $svcName $exe "server.py"
 nssm set $svcName AppDirectory $Root
 nssm set $svcName Description "MQTT MCP Server - brownfield MQTT data access (port $Port)"
 
-$envBlock = "FASTMCP_PORT=$Port`nMQTT_BROKER_URL=$MqttBrokerUrl`nMQTT_BROKER_PORT=$MqttBrokerPort`nMQTT_TOPIC_ROOT=$MqttTopicRoot"
+$envBlock = "FASTMCP_PORT=$Port`nMQTT_MCP_BIND_HOST=$BindHost`nMQTT_BROKER_URL=$MqttBrokerUrl`nMQTT_BROKER_PORT=$MqttBrokerPort`nMQTT_TOPIC_ROOT=$MqttTopicRoot"
 nssm set $svcName AppEnvironmentExtra $envBlock
 
 nssm set $svcName AppStdout (Join-Path $LogDir "mqtt-mcp-stdout.log")
@@ -126,3 +152,8 @@ Start-Sleep -Milliseconds 500
 $status = (Get-Service -Name $svcName).Status
 Write-Host "$svcName - $status" -ForegroundColor Green
 Write-Host "Logs: $LogDir"
+if (-not $Loopback) {
+    Write-Host ""
+    Write-Host "Listening on ${BindHost}:$Port, with no auth of its own. Allow only the site's machine:" -ForegroundColor Yellow
+    Write-Host "  New-NetFirewallRule -DisplayName `"$svcName`" -Direction Inbound -Protocol TCP -LocalPort $Port -RemoteAddress <SITE_IP> -Action Allow"
+}
