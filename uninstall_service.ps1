@@ -1,6 +1,11 @@
 #Requires -RunAsAdministrator
 param([string]$ServicePrefix = "AVEVA Agent Recon")
 $name = "$ServicePrefix MqttMCP"   # one argument: unquoted, nssm got "AVEVA" and removed nothing
+
+# The firewall rule a remote install created (#12), even if the service is already gone.
+. (Join-Path $PSScriptRoot "scripts\Firewall.ps1")
+Remove-SiteFirewallRules (Get-SiteFirewallGroup $ServicePrefix)
+
 $svc = Get-Service -Name $name -ErrorAction SilentlyContinue
 if (-not $svc) { Write-Host "$name not installed."; exit 0 }
 if ($svc.Status -eq "Running") { nssm stop $name confirm }
