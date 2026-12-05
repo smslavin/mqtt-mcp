@@ -19,8 +19,24 @@
     Address to listen on. Default: the existing service's, else 127.0.0.1
     (this machine only). Give this machine's own address when the site's
     web-app machine connects from elsewhere (mqtt-mcp#9); a wildcard such as
-    0.0.0.0 is refused. The server has no auth of its own, so the script
-    prints a firewall rule limiting who may connect: add it.
+    0.0.0.0 is refused. The server has no auth of its own, so a remote bind
+    also needs -SiteAddress, refuses to install unless Windows Firewall is on
+    and blocks inbound by default for every network this machine uses, and
+    creates a rule that lets only the site's machine in (#12). Give
+    127.0.0.1 to move a remote install back to loopback.
+
+.PARAMETER SiteAddress
+    With a remote -BindHost: the site machine's IP address (or several,
+    comma-separated). The firewall rule this script creates allows only
+    these. Names, subnets and wildcards are refused. Default: the addresses
+    of the rule an earlier remote install created.
+
+.PARAMETER AcceptOpenFirewall
+    With a remote -BindHost: install even though Windows Firewall is off, or
+    allows inbound by default, on a network profile in use, with a warning
+    instead of stopping. Only for a machine that a network firewall already
+    keeps every machine but the site's away from. The rule is still created,
+    and takes effect if Windows Firewall is turned on later.
 
 .PARAMETER ServicePrefix
     The service name's prefix. Default: "AVEVA Agent Recon".
@@ -29,11 +45,13 @@
     # Edit the Configuration block below, then:
     .\install_service.ps1
     .\install_service.ps1 -Port 8003
-    .\install_service.ps1 -BindHost <MES_IP>
+    .\install_service.ps1 -BindHost <MES_IP> -SiteAddress <SITE_IP>
 #>
 param(
     [ValidateRange(0, 65535)][int]$Port = 0,
     [string]$BindHost = "",
+    [string[]]$SiteAddress = @(),
+    [switch]$AcceptOpenFirewall,
     [string]$ServicePrefix = "AVEVA Agent Recon"
 )
 
@@ -88,6 +106,28 @@ if ($BindHost -in @("0.0.0.0", "::", "*")) {
     Write-Error "-BindHost ${BindHost}: give this machine's own address, not a wildcard."
 }
 $Loopback = $BindHost -in @("127.0.0.1", "localhost", "::1")
+
+function Get-ExistingSiteAddresses([string]$Group) {
+    <# The remote addresses of the rule an earlier remote install created. #>
+    @(Get-NetFirewallRule -Group $Group -ErrorAction SilentlyContinue | Get-NetFirewallAddressFilter |
+        ForEach-Object { $_.RemoteAddress } | Select-Object -Unique)
+}
+
+# A remote bind puts a server with no auth on the network: check the firewall
+# will limit it before changing anything (#12).
+. (Join-Path $PSScriptRoot "scripts\Firewall.ps1")
+$FirewallGroup = Get-SiteFirewallGroup $ServicePrefix
+if (-not $Loopback) {
+    if ($SiteAddress.Count -eq 0) {
+        # A re-run keeps the site addresses too, from the rule it created last time.
+        $SiteAddress = @(Get-ExistingSiteAddresses $FirewallGroup)
+        if ($SiteAddress.Count -gt 0) { Write-Host "Keeping the existing firewall rule's site address(es), $($SiteAddress -join ', ')." }
+    }
+    $SiteAddresses = @(ConvertTo-SiteAddresses $SiteAddress)
+    Assert-FirewallBlocksByDefault -AcceptOpen:$AcceptOpenFirewall
+} elseif ($SiteAddress.Count -gt 0 -or $AcceptOpenFirewall) {
+    Write-Error "-SiteAddress and -AcceptOpenFirewall only apply with a remote -BindHost (this machine's own address)."
+}
 
 # Whether a process is the service's: NSSM runs the venv's python.exe, a
 # launcher that starts the base interpreter, so walk up a few parents.
@@ -153,7 +193,8 @@ $status = (Get-Service -Name $svcName).Status
 Write-Host "$svcName - $status" -ForegroundColor Green
 Write-Host "Logs: $LogDir"
 if (-not $Loopback) {
-    Write-Host ""
-    Write-Host "Listening on ${BindHost}:$Port, with no auth of its own. Allow only the site's machine:" -ForegroundColor Yellow
-    Write-Host "  New-NetFirewallRule -DisplayName `"$svcName`" -Direction Inbound -Protocol TCP -LocalPort $Port -RemoteAddress <SITE_IP> -Action Allow"
+    Write-Host "`nListening on ${BindHost}:$Port, with no auth of its own; only the site's machine is let in:" -ForegroundColor Yellow
+    Set-SiteFirewallRules $FirewallGroup ([ordered]@{ $svcName = $Port }) $SiteAddresses
+} else {
+    Remove-SiteFirewallRules $FirewallGroup   # left by an earlier remote install; nothing listens remotely now
 }

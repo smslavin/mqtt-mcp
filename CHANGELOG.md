@@ -2,6 +2,10 @@
 
 Each release is a git tag, `vX.Y.Z`. Issue numbers refer to this repo unless they name another.
 
+## Unreleased
+
+- **A remote `-BindHost` now needs `-SiteAddress` and a working firewall** (#12), as in graccess-mcp, mes-mcp and opcua-mcp. Before changing anything, `install_service.ps1` stops unless Windows Firewall is on, with inbound blocked by default, for every network profile in use; `-AcceptOpenFirewall` installs anyway, with a warning, where a network firewall already admits only the site's machine. It then creates the rule from the site's address (firewall group `<ServicePrefix> mqtt-mcp`) instead of printing it, and `uninstall_service.ps1` removes it. A re-run without `-SiteAddress` reuses the rule's addresses. Remote installs must add `-SiteAddress <SITE_IP>` the first time.
+
 ## 0.3.0
 
 - **Serves a site on another machine** (#9). `MQTT_MCP_BIND_HOST` (default `127.0.0.1`) sets the address the server listens on, and `install_service.ps1 -BindHost <address>` sets it on the service. With an address other than loopback, only requests whose `Host` is that address or loopback get through (others get `421`), and the installer prints a firewall rule to add. A wildcard such as `0.0.0.0` is refused.

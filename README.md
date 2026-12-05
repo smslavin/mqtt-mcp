@@ -184,14 +184,14 @@ Installs MqttMCP as an auto-start Windows service via [NSSM](https://nssm.cc/dow
    ```powershell
    .\install_service.ps1            # port 8001, or the port the service already has
    .\install_service.ps1 -Port 8003 # a different port
-.\install_service.ps1 -BindHost <MES_IP>   # serve a site on another machine
+.\install_service.ps1 -BindHost <MES_IP> -SiteAddress <SITE_IP>   # serve a site on another machine
    ```
 
 Re-running the script keeps the existing service's port, so it can't move the server away from the port the aggregator lists. On the demo VM that is 8003: IIS holds 8001 there, and graccess-mcp's `install_services.ps1 -MqttMcpPort 8003` installs the service. The script refuses a port another program already holds.
 
 The service is named `AVEVA Agent Recon MqttMCP`; `-ServicePrefix` changes the prefix on both scripts. An install from before mqtt-mcp#9 is `AVEVA Demo MqttMCP`: remove it with `.\uninstall_service.ps1 -ServicePrefix AVEVA Demo`.
 
-**A site on another machine.** When the site and the aggregator run on another machine, install with `-BindHost` set to this machine's own address. It then listens on that address only, not on loopback, so a caller on this machine uses the address too. The server has no auth of its own, so the script then prints a firewall rule allowing only the site's machine; add it with that machine's address. Point the aggregator's backends file and the site's `MQTT_MCP_URL` at `http://<this machine's address>:<port>/sse`.
+**A site on another machine.** When the site and the aggregator run on another machine, install with `-BindHost` set to this machine's own address. It then listens on that address only, not on loopback, so a caller on this machine uses the address too. The server has no auth of its own, so `-SiteAddress` (the site machine's IP) is required. Before changing anything, the script stops unless Windows Firewall is on, with inbound blocked by default, for every network profile in use (`Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True -DefaultInboundAction Block`); where a network firewall already admits only the site's machine, `-AcceptOpenFirewall` installs anyway, with a warning. It then creates the rule for the port from `-SiteAddress` only, in the firewall group `<ServicePrefix> mqtt-mcp`. A re-run keeps the bind address and, without `-SiteAddress`, the rule's addresses; `-BindHost 127.0.0.1` moves the install back to loopback and removes the rule, as does `uninstall_service.ps1`. Point the aggregator's backends file and the site's `MQTT_MCP_URL` at `http://<this machine's address>:<port>/sse`.
 
 To remove: `.\uninstall_service.ps1` (run as Administrator).  
 Logs are written to `logs\` with 10 MB rotation and automatic restart on crash.
