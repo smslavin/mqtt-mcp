@@ -4,6 +4,8 @@ Each release is a git tag, `vX.Y.Z`. Issue numbers refer to this repo unless the
 
 ## Unreleased
 
+- **A first install works again.** `install_service.ps1` read the existing service's settings in a way that `Set-StrictMode` turns into an error when there is no service yet, so an install on a new machine, or under a new `-ServicePrefix`, stopped before installing anything.
+- **The installer refuses to install beside an older install** (#15). With `AVEVA Demo MqttMCP` still there, stopped or set to start later, it installed `AVEVA Agent Recon MqttMCP` beside it; after a reboot whichever started first won, and NSSM restarted the other every 60 s. Before changing anything, it now refuses while the service exists under another `-ServicePrefix`, and gives the command that removes it. It also refuses while anything but the service itself holds the port, and names the process and its service. The check, `scripts/ServiceConflicts.ps1`, is the same file in mes-mcp, graccess-mcp, opcua-mcp, agent-chat-ui and mcp-aggregator.
 - **graccess-mcp's installer calls `install_service.ps1`** (smslavin/graccess-mcp#172) instead of defining MqttMCP itself, so this script is the service's one definition.
 - **Log lines carry timestamps.** The service sets NSSM's `AppTimestampLog`, as graccess-mcp's services do.
 
