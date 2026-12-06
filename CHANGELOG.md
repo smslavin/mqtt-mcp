@@ -2,6 +2,11 @@
 
 Each release is a git tag, `vX.Y.Z`. Issue numbers refer to this repo unless they name another.
 
+## Unreleased
+
+- **graccess-mcp's installer calls `install_service.ps1`** (smslavin/graccess-mcp#172) instead of defining MqttMCP itself, so this script is the service's one definition.
+- **Log lines carry timestamps.** The service sets NSSM's `AppTimestampLog`, as graccess-mcp's services do.
+
 ## 0.4.0
 
 Remote installs must add `-SiteAddress <SITE_IP>` the first time.
