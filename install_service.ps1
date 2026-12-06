@@ -86,7 +86,10 @@ $existing = Get-Service -Name $svcName -ErrorAction SilentlyContinue
 # Keep an existing service's port and bind address unless the parameters say
 # otherwise (smslavin/mcp-servers#7).
 $params = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
-$current = @((Get-ItemProperty -Path $params -Name AppEnvironmentExtra -ErrorAction SilentlyContinue).AppEnvironmentExtra)
+# No service yet: nothing to read. Under StrictMode, .AppEnvironmentExtra on
+# the missing result threw, so a first install never got past here.
+$props = Get-ItemProperty -Path $params -Name AppEnvironmentExtra -ErrorAction SilentlyContinue
+$current = if ($props) { @($props.AppEnvironmentExtra) } else { @() }
 if ($Port -eq 0) {
     $Port = 8001
     $line = $current | Where-Object { $_ -match '^FASTMCP_PORT=(\d+)$' } | Select-Object -First 1
@@ -130,28 +133,17 @@ if (-not $Loopback) {
     Write-Error "-SiteAddress and -AcceptOpenFirewall only apply with a remote -BindHost (this machine's own address)."
 }
 
-# Whether a process is the service's: NSSM runs the venv's python.exe, a
-# launcher that starts the base interpreter, so walk up a few parents.
-function Test-ServiceProcess([string]$ServiceName, [int]$ProcessId) {
-    $svcPid = (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'" -ErrorAction SilentlyContinue).ProcessId
-    if (-not $svcPid) { return $false }
-    $id = $ProcessId
-    for ($i = 0; $i -lt 4 -and $id; $i++) {
-        if ($id -eq $svcPid) { return $true }
-        $id = (Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue).ParentProcessId
-    }
-    return $false
-}
-
-# Refuse a port another program holds; the server's own listener is fine.
-$listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($listener) {
-    $owner = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
-    $ours = Test-ServiceProcess $svcName $listener.OwningProcess
-    if (-not $ours) {
-        $name = if ($owner) { $owner.ProcessName } else { "PID $($listener.OwningProcess)" }
-        Write-Error "Port $Port is in use by $name. Pick another with -Port."
-    }
+# Before changing anything: refuse to install beside the same service under
+# another -ServicePrefix (the old "AVEVA Demo" one), which would hold the port
+# whenever it runs, and refuse a port anything else holds. The service's own
+# listener is fine: it is replaced. The check is the same file in the other
+# products' installers (#15).
+. (Join-Path $PSScriptRoot "scripts\ServiceConflicts.ps1")
+$conflicts = @(Get-ServiceConflicts ([ordered]@{ $svcName = $Port }) -ServicePrefix $ServicePrefix `
+    -Uninstall @{ "*" = '.\uninstall_service.ps1 -ServicePrefix "{0}"' } `
+    -PortHint "Stop it, or pick another port with -Port.")
+if ($conflicts.Count -gt 0) {
+    Write-Error ("Cannot install; fix these first:`n  - " + ($conflicts -join "`n  - "))
 }
 
 Write-Host "Installing $svcName on port $Port ..." -ForegroundColor Cyan
