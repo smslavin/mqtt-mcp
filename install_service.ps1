@@ -7,10 +7,11 @@
     Installs one service: "<ServicePrefix> MqttMCP" (port 8001 by default).
     NSSM must be on PATH (https://nssm.cc/download). Run as Administrator.
 
-    graccess-mcp's install_services.ps1 installs this service too, with its
-    -MqttMcpPort. Re-running this script keeps the port the service already
-    has unless -Port is given, so it can't move the server off the port the
-    aggregator and the site expect (on MDDEMO, 8003; 8001 is IIS there).
+    graccess-mcp's install_services.ps1 calls this script for this service,
+    with its -MqttMcpPort, -BindHost and -SiteAddress. Re-running this script
+    keeps the port the service already has unless -Port is given, so it can't
+    move the server off the port the aggregator and the site expect (on
+    MDDEMO, 8003; 8001 is IIS there).
 
 .PARAMETER Port
     Port to listen on. Default: the existing service's port, else 8001.
@@ -172,6 +173,7 @@ nssm set $svcName AppStdoutCreationDisposition 4
 nssm set $svcName AppStderrCreationDisposition 4
 nssm set $svcName AppRotateFiles 1
 nssm set $svcName AppRotateBytes 10485760
+nssm set $svcName AppTimestampLog 1   # NSSM 2.24-101 pre-release: a timestamp on every log line
 
 nssm set $svcName AppExit Default Restart
 nssm set $svcName AppRestartDelay 60000
