@@ -2,6 +2,10 @@
 
 Each release is a git tag, `vX.Y.Z`. Issue numbers refer to this repo unless they name another.
 
+## Unreleased
+
+- **`AGENT_RECON_SERVICE_PREFIX` sets the default service prefix** (smslavin/mcp-aggregator#30). The `-ServicePrefix` default, `"AVEVA Agent Recon"`, was written into every installer and uninstaller across six repos, so a site with another prefix had to pass it to each one. They now read the machine environment variable `AGENT_RECON_SERVICE_PREFIX` first; unset, nothing changes, and `-ServicePrefix` still wins over it.
+
 ## 0.4.3
 
 - **The bind helper is one shared file** (graccess-mcp#186). graccess-mcp, mes-mcp, mqtt-mcp and opcua-mcp each kept their own copy of the code that refuses a wildcard bind and sets the Host-header guard, differing only in the setting's name, so a fix to this guard meant four separate edits. Each repo now has the same `bind.py`, byte for byte, which takes the setting's name (`MQTT_MCP_BIND_HOST` here); a test in each repo pins its hash and fails if one copy changes alone. No behaviour change.
