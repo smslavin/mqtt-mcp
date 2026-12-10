@@ -1,5 +1,5 @@
 #Requires -RunAsAdministrator
-param([string]$ServicePrefix = "AVEVA Agent Recon")
+param([string]$ServicePrefix = $(if ($env:AGENT_RECON_SERVICE_PREFIX) { $env:AGENT_RECON_SERVICE_PREFIX } else { "AVEVA Agent Recon" }))
 $name = "$ServicePrefix MqttMCP"   # one argument: unquoted, nssm got "AVEVA" and removed nothing
 
 # The firewall rule a remote install created (#12), even if the service is already gone.
