@@ -1,0 +1,10 @@
+{
+  "protected": [
+    { "path": ".venv-mqtt/*", "reason": "the venv the MqttMCP service runs from. Change requirements.txt and reinstall instead." },
+    { "path": ".venv-verify/*", "reason": "the verify venv. Change requirements-dev.txt and run scripts/verify.sh --setup instead." },
+    { "path": "logs/*", "reason": "MqttMCP service output (NSSM)." }
+  ],
+  "tests": ["tests/*"],
+  "format": {},
+  "format_skip": []
+}
